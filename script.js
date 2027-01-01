@@ -554,11 +554,10 @@ function makeLetterCard(data, privateMode = false) {
   message.textContent = data.message || "";
 
   if (privateMode) {
-    card.classList.add("open");
-    card.append(title, message);
-    return card;
+  card.classList.add("open");
+  card.append(title, message);
+  return card;
   }
-
   const tease = document.createElement("div");
   tease.className = "letter-tease";
 
