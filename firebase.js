@@ -1,15 +1,11 @@
-// Nhiii: dán Firebase Web App config vào đây sau khi tạo project.
-// Không dán mật khẩu vào file này. Firebase config không phải mật khẩu,
-// nhưng quyền đọc/ghi vẫn phải được bảo vệ bằng Firestore Security Rules.
-export const firebaseConfig = {
-  apiKey: "PASTE_FIREBASE_API_KEY_HERE",
-  authDomain: "PASTE_PROJECT_ID_HERE.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID_HERE",
-  storageBucket: "PASTE_PROJECT_ID_HERE.firebasestorage.app",
-  messagingSenderId: "PASTE_MESSAGING_SENDER_ID_HERE",
-  appId: "PASTE_FIREBASE_APP_ID_HERE"
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBCktgvz9uaVnrob1gefsJkfHjBpVz4uBw",
+  authDomain: "nhii-birthdayword-fbc94.firebaseapp.com",
+  projectId: "nhii-birthdayword-fbc94",
+  storageBucket: "nhii-birthdayword-fbc94.firebasestorage.app",
+  messagingSenderId: "371458062877",
+  appId: "1:371458062877:web:d97ef690d41f8c595e64f4",
+  measurementId: "G-75LM68K01P"
 };
-
-// Sau khi tạo tài khoản quản trị trong Firebase Authentication,
-// lấy UID của tài khoản đó rồi dán vào đây VÀ trong firestore.rules.
-export const ADMIN_UID = "PASTE_ADMIN_UID_HERE";
+export const ADMIN_UID = "Wy8YDpa4Z6aQEN8mCNdkELDq6lO2";
