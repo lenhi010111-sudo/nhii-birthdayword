@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -9,33 +10,56 @@ service cloud.firestore {
     }
 
     match /letters/{letterId} {
-      // Ai cũng đọc được thư công khai,
-      // admin đọc được cả thư riêng.
-      allow read: if resource.data.visibility == "public"
-                  || isAdmin();
 
-      // Chỉ người đã đăng nhập mới gửi thư.
-      allow create: if request.auth != null
+      // Public: mọi người được đọc.
+      // Private: chỉ admin được đọc.
+      allow read: if
+        resource.data.visibility == "public"
+        || isAdmin();
+
+      // Chỉ tài khoản đăng nhập mới gửi thư.
+      allow create: if
+        request.auth != null
+
         && request.resource.data.keys().hasOnly([
-          "nickname", "message", "sticker",
-          "visibility", "senderUid", "createdAt"
+          "nickname",
+          "message",
+          "sticker",
+          "visibility",
+          "senderUid",
+          "createdAt"
         ])
+
         && request.resource.data.keys().hasAll([
-          "nickname", "message", "sticker",
-          "visibility", "senderUid", "createdAt"
+          "nickname",
+          "message",
+          "sticker",
+          "visibility",
+          "senderUid",
+          "createdAt"
         ])
+
         && request.resource.data.nickname is string
         && request.resource.data.nickname.size() > 0
         && request.resource.data.nickname.size() <= 40
+
         && request.resource.data.message is string
         && request.resource.data.message.size() > 0
         && request.resource.data.message.size() <= 1500
+
         && request.resource.data.sticker is string
-        && request.resource.data.visibility in ["public", "private"]
+        && request.resource.data.sticker.size() <= 20
+
+        && request.resource.data.visibility in [
+          "public",
+          "private"
+        ]
+
         && request.resource.data.senderUid == request.auth.uid
+
         && request.resource.data.createdAt == request.time;
 
-      // Tạm thời không cho sửa hoặc xóa thư.
+      // Không cho sửa hoặc xóa thư.
       allow update, delete: if false;
     }
   }
