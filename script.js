@@ -38,9 +38,13 @@ let currentScreen = "intro";
 let app = null;
 let auth = null;
 let db = null;
+let currentUser = null;
 let firebaseInitialized = false;
 let toastTimer = null;
-let currentUser = null;
+let authReady = false;
+
+const isAdmin = () =>
+  Boolean(currentUser && currentUser.uid === ADMIN_UID);
 
 // ==========================================
 // 2. TOAST & EFFECTS
@@ -52,7 +56,6 @@ function showToast(message) {
   toast.hidden = false;
 
   clearTimeout(toastTimer);
-
   toastTimer = setTimeout(() => {
     toast.hidden = true;
   }, 3600);
@@ -63,7 +66,6 @@ function confetti() {
 
   for (let i = 0; i < 30; i++) {
     const el = document.createElement("span");
-
     el.className = "spark";
     el.textContent = bits[Math.floor(Math.random() * bits.length)];
 
@@ -90,7 +92,7 @@ function confetti() {
 }
 
 // ==========================================
-// 3. SCREEN NAVIGATION
+// 3. NAVIGATION
 // ==========================================
 
 function goTo(name) {
@@ -105,12 +107,10 @@ function goTo(name) {
   currentScreen = name;
 
   const isIntro = name === "intro";
-
   $("#topbar").hidden = isIntro || name === "admin";
 
   if (!isIntro && name !== "admin") {
     const index = screens.indexOf(name);
-
     $("#pageIndicator").textContent =
       `${String(index + 1).padStart(2, "0")} / 07`;
   }
@@ -120,7 +120,6 @@ function goTo(name) {
 
 function nextScreen() {
   const index = screens.indexOf(currentScreen);
-
   if (index >= 0 && index < screens.length - 1) {
     goTo(screens[index + 1]);
   }
@@ -128,10 +127,7 @@ function nextScreen() {
 
 function prevScreen() {
   const index = screens.indexOf(currentScreen);
-
-  if (index > 0) {
-    goTo(screens[index - 1]);
-  }
+  if (index > 0) goTo(screens[index - 1]);
 }
 
 document.querySelectorAll("[data-next]").forEach(button => {
@@ -145,14 +141,13 @@ document.querySelectorAll("[data-prev]").forEach(button => {
 $("#openGift").addEventListener("click", () => {
   $("#gift").classList.add("gift-opening");
   confetti();
-
   setTimeout(() => goTo("about"), 650);
 });
 
 $("#restart").addEventListener("click", () => goTo("intro"));
 
 // ==========================================
-// 4. BIRTHDAY CAKE
+// 4. CAKE
 // ==========================================
 
 $("#blow").addEventListener("click", () => {
@@ -160,7 +155,6 @@ $("#blow").addEventListener("click", () => {
   $("#wishResult").hidden = false;
   $("#blow").disabled = true;
   $("#blow").textContent = "WISH SENT ♡";
-
   confetti();
 });
 
@@ -198,13 +192,13 @@ function renderQuestion() {
   $("#qCount").textContent = `Câu ${qIndex + 1} / ${quiz.length}`;
   $("#quizBar").style.width = `${qIndex / quiz.length * 100}%`;
   $("#questionText").textContent = q[0];
-  $("#answers").innerHTML = "";
+  $("#answers").replaceChildren();
   $("#feedback").textContent = "";
   $("#nextQuestion").hidden = true;
+  $("#scoreResult").hidden = true;
 
   q[1].forEach((answer, i) => {
     const button = document.createElement("button");
-
     button.type = "button";
     button.textContent = `${"ABCD"[i]}. ${answer}`;
 
@@ -212,7 +206,6 @@ function renderQuestion() {
       if (answered) return;
 
       answered = true;
-
       const correct = q[2].includes(i);
 
       if (correct) score++;
@@ -227,7 +220,6 @@ function renderQuestion() {
         } else if (j === i) {
           el.classList.add("wrong");
         }
-
         el.disabled = true;
       });
 
@@ -240,7 +232,7 @@ function renderQuestion() {
 
 function finishQuiz() {
   $("#questionText").textContent = "";
-  $("#answers").innerHTML = "";
+  $("#answers").replaceChildren();
   $("#nextQuestion").hidden = true;
   $("#quizBar").style.width = "100%";
   $("#qCount").textContent = "FINISHED ♡";
@@ -259,20 +251,28 @@ function finishQuiz() {
     message = "Bộ thíc tui hay gì mò hỉu tui hơn cả tui nữa daa😽";
   }
 
-  $("#scoreResult").hidden = false;
+  const result = $("#scoreResult");
+  result.replaceChildren();
 
-  $("#scoreResult").innerHTML = `
-    <h2>Bạn được ${score}/15 điểm 💗</h2>
-    <p>${message}</p>
-    <button class="soft" id="playAgain" type="button">CHƠI LẠI ♡</button>
-  `;
+  const heading = document.createElement("h2");
+  heading.textContent = `Bạn được ${score}/15 điểm 💗`;
 
-  $("#playAgain").addEventListener("click", () => {
+  const paragraph = document.createElement("p");
+  paragraph.textContent = message;
+
+  const replay = document.createElement("button");
+  replay.className = "soft";
+  replay.type = "button";
+  replay.textContent = "CHƠI LẠI ♡";
+
+  replay.addEventListener("click", () => {
     qIndex = 0;
     score = 0;
-    $("#scoreResult").hidden = true;
     renderQuestion();
   });
+
+  result.append(heading, paragraph, replay);
+  result.hidden = false;
 }
 
 $("#nextQuestion").addEventListener("click", () => {
@@ -288,7 +288,7 @@ $("#nextQuestion").addEventListener("click", () => {
 renderQuestion();
 
 // ==========================================
-// 6. FIREBASE INITIALIZATION
+// 6. FIREBASE
 // ==========================================
 
 function firebaseReady() {
@@ -301,113 +301,151 @@ function firebaseReady() {
 }
 
 function initFirebase() {
+  if (firebaseInitialized) return true;
+
   if (!firebaseReady()) {
-    showToast("Firebase chưa được cấu hình đầy đủ nha 💗");
+    $("#firebaseNotice").textContent =
+      "Firebase chưa được cấu hình đầy đủ nha 💗";
     return false;
   }
-
-  if (firebaseInitialized) return true;
 
   try {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
-
     firebaseInitialized = true;
+
+    $("#firebaseNotice").textContent =
+      "Đã kết nối Firebase 💗";
 
     onAuthStateChanged(auth, async user => {
       currentUser = user;
+      authReady = true;
 
       updateVisitorUI();
+      updateAdminUI();
 
-      if (user && user.uid === ADMIN_UID) {
+      await loadPublicLetters();
+
+      if (isAdmin()) {
         await loadPrivateLetters();
       } else {
-        $("#privateLetters").innerHTML = "";
-        $("#adminLogout").hidden = true;
+        $("#privateLetters").replaceChildren();
       }
     });
 
     return true;
   } catch (error) {
-    console.error("Firebase initialization error:", error);
-    showToast("Không thể kết nối Firebase. Kiểm tra cấu hình nha 💗");
+    console.error("Firebase initialization:", error);
+    $("#firebaseNotice").textContent =
+      "Không thể kết nối Firebase. Kiểm tra firebase.js nha 💗";
     return false;
   }
 }
 
 // ==========================================
-// 7. VISITOR AUTHENTICATION UI
+// 7. VISITOR AUTH UI
 // ==========================================
-
-// Tự tạo khu vực đăng nhập khách.
-// Không cần sửa index.html.
 
 function createVisitorAuthUI() {
   if ($("#visitorAuth")) return;
 
-  const form = $("#letterForm");
-
   const panel = document.createElement("section");
-
   panel.id = "visitorAuth";
   panel.className = "visitor-auth";
 
-  panel.innerHTML = `
-    <div class="center">
-      <p class="eyebrow">♡ YOUR LITTLE ACCOUNT ♡</p>
-      <h3>Đăng nhập để gửi thư 💌</h3>
-      <p id="visitorAuthMessage">
-        Hãy đăng nhập hoặc tạo tài khoản để gửi lời chúc đến Nhiii nhaaa.
-      </p>
-    </div>
+  const title = document.createElement("div");
+  title.className = "center";
 
-    <div id="visitorAuthFields">
-      <label for="visitorEmail">Email</label>
-      <input
-        id="visitorEmail"
-        type="email"
-        autocomplete="email"
-        placeholder="Nhập email của bạn..."
-      >
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "eyebrow";
+  eyebrow.textContent = "♡ YOUR LITTLE ACCOUNT ♡";
 
-      <label for="visitorPassword">Mật khẩu</label>
-      <input
-        id="visitorPassword"
-        type="password"
-        autocomplete="current-password"
-        minlength="6"
-        placeholder="Ít nhất 6 ký tự..."
-      >
+  const heading = document.createElement("h3");
+  heading.textContent = "Đăng nhập để gửi thư 💌";
 
-      <button class="primary full" id="visitorLogin" type="button">
-        LOG IN ♡
-      </button>
+  const description = document.createElement("p");
+  description.id = "visitorAuthMessage";
+  description.textContent =
+    "Đăng nhập hoặc tạo tài khoản để gửi lời chúc đến Nhiii nhaaa.";
 
-      <button class="soft full" id="visitorRegister" type="button">
-        CREATE ACCOUNT 🎀
-      </button>
-    </div>
+  title.append(eyebrow, heading, description);
 
-    <div id="visitorLoggedIn" hidden>
-      <p id="visitorAccountName"></p>
-      <button class="soft full" id="visitorLogout" type="button">
-        LOG OUT
-      </button>
-    </div>
+  const fields = document.createElement("div");
+  fields.id = "visitorAuthFields";
 
-    <p class="feedback" id="visitorAuthStatus" aria-live="polite"></p>
-  `;
+  const emailLabel = document.createElement("label");
+  emailLabel.htmlFor = "visitorEmail";
+  emailLabel.textContent = "Email";
 
-  form.parentElement.insertBefore(panel, form);
+  const email = document.createElement("input");
+  email.id = "visitorEmail";
+  email.type = "email";
+  email.autocomplete = "email";
+  email.placeholder = "Nhập email của bạn...";
 
-  $("#visitorLogin").addEventListener("click", visitorLogin);
-  $("#visitorRegister").addEventListener("click", visitorRegister);
+  const passwordLabel = document.createElement("label");
+  passwordLabel.htmlFor = "visitorPassword";
+  passwordLabel.textContent = "Mật khẩu";
 
-  $("#visitorLogout").addEventListener("click", async () => {
+  const password = document.createElement("input");
+  password.id = "visitorPassword";
+  password.type = "password";
+  password.autocomplete = "current-password";
+  password.minLength = 6;
+  password.placeholder = "Ít nhất 6 ký tự...";
+
+  const login = document.createElement("button");
+  login.className = "primary full";
+  login.type = "button";
+  login.id = "visitorLogin";
+  login.textContent = "LOG IN ♡";
+
+  const register = document.createElement("button");
+  register.className = "soft full";
+  register.type = "button";
+  register.id = "visitorRegister";
+  register.textContent = "CREATE ACCOUNT 🎀";
+
+  fields.append(
+    emailLabel, email, passwordLabel, password,
+    login, register
+  );
+
+  const loggedIn = document.createElement("div");
+  loggedIn.id = "visitorLoggedIn";
+  loggedIn.hidden = true;
+
+  const accountName = document.createElement("p");
+  accountName.id = "visitorAccountName";
+
+  const logout = document.createElement("button");
+  logout.className = "soft full";
+  logout.type = "button";
+  logout.id = "visitorLogout";
+  logout.textContent = "LOG OUT";
+
+  loggedIn.append(accountName, logout);
+
+  const status = document.createElement("p");
+  status.className = "feedback";
+  status.id = "visitorAuthStatus";
+  status.setAttribute("aria-live", "polite");
+
+  panel.append(title, fields, loggedIn, status);
+
+  $("#letterForm").parentElement.insertBefore(
+    panel,
+    $("#letterForm")
+  );
+
+  login.addEventListener("click", visitorLogin);
+  register.addEventListener("click", visitorRegister);
+
+  logout.addEventListener("click", async () => {
     try {
       await signOut(auth);
-      showToast("Đã đăng xuất tài khoản 💗");
+      $("#visitorAuthStatus").textContent = "Đã đăng xuất 💗";
     } catch (error) {
       showToast("Chưa thể đăng xuất. Thử lại nha.");
     }
@@ -417,68 +455,65 @@ function createVisitorAuthUI() {
 function updateVisitorUI() {
   if (!$("#visitorAuth")) return;
 
-  const isAdmin = currentUser?.uid === ADMIN_UID;
-  const isLoggedIn = Boolean(currentUser);
+  const loggedIn = Boolean(currentUser);
 
-  $("#visitorAuthFields").hidden = isLoggedIn;
-  $("#visitorLoggedIn").hidden = !isLoggedIn;
+  $("#visitorAuthFields").hidden = loggedIn;
+  $("#visitorLoggedIn").hidden = !loggedIn;
 
-  $("#visitorAuthMessage").textContent = isAdmin
+  $("#visitorAuthMessage").textContent = isAdmin()
     ? "Bạn đang đăng nhập bằng tài khoản quản trị."
-    : isLoggedIn
+    : loggedIn
       ? "Bạn đã đăng nhập. Có thể gửi thư cho Nhiii rồi đó 💗"
       : "Hãy đăng nhập hoặc tạo tài khoản để gửi lời chúc nhaaa.";
 
-  if (isLoggedIn) {
-    $("#visitorAccountName").textContent =
-      isAdmin
-        ? "🔐 ADMIN ACCOUNT"
-        : "💗 Đã đăng nhập: " + currentUser.email;
+  if (loggedIn) {
+    $("#visitorAccountName").textContent = isAdmin()
+      ? "🔐 ADMIN ACCOUNT"
+      : "💗 Đã đăng nhập: " + (currentUser.email || "Tài khoản");
   }
 
   const fields = $("#letterForm").querySelectorAll(
-    "#nickname, #message, #sticker, input[name='visibility'], button[type='submit']"
+    "#nickname, #message, #sticker, input[name='visibility'], #sendLetter"
   );
 
   fields.forEach(field => {
-    field.disabled = !isLoggedIn;
+    field.disabled = !loggedIn;
   });
-
-  if (isAdmin) {
-    $("#visitorAuth").hidden = false;
-  }
 }
 
 async function visitorLogin() {
+  if (!initFirebase()) return;
+
   const email = $("#visitorEmail").value.trim();
   const password = $("#visitorPassword").value;
 
   if (!email || !password) {
-    $("#visitorAuthStatus").textContent = "Nhập email và mật khẩu nha 💗";
+    $("#visitorAuthStatus").textContent =
+      "Nhập email và mật khẩu nha 💗";
     return;
   }
 
-  if (!initFirebase()) return;
-
   try {
     await signInWithEmailAndPassword(auth, email, password);
-
-    $("#visitorAuthStatus").textContent = "Đăng nhập thành công! 🎀";
+    $("#visitorAuthStatus").textContent =
+      "Đăng nhập thành công! 🎀";
     showToast("Chào mừng bạn quay trở lại 💗");
   } catch (error) {
     console.error(error);
-
     $("#visitorAuthStatus").textContent =
       "Đăng nhập thất bại. Kiểm tra email và mật khẩu nha.";
   }
 }
 
 async function visitorRegister() {
+  if (!initFirebase()) return;
+
   const email = $("#visitorEmail").value.trim();
   const password = $("#visitorPassword").value;
 
   if (!email || !password) {
-    $("#visitorAuthStatus").textContent = "Nhập email và mật khẩu nha 💗";
+    $("#visitorAuthStatus").textContent =
+      "Nhập email và mật khẩu nha 💗";
     return;
   }
 
@@ -488,83 +523,66 @@ async function visitorRegister() {
     return;
   }
 
-  if (!initFirebase()) return;
-
   try {
     await createUserWithEmailAndPassword(auth, email, password);
-
     $("#visitorAuthStatus").textContent =
-      "Tạo tài khoản thành công! Chúc bạn vui vẻ 💗";
-
-    showToast("Tài khoản đã được tạo 🎀");
+      "Tạo tài khoản thành công! 🎀";
+    showToast("Tài khoản đã được tạo 💗");
   } catch (error) {
     console.error(error);
 
-    if (error.code === "auth/email-already-in-use") {
-      $("#visitorAuthStatus").textContent =
-        "Email này đã có tài khoản. Hãy đăng nhập nhé.";
-    } else {
-      $("#visitorAuthStatus").textContent =
-        "Chưa tạo được tài khoản. Kiểm tra lại thông tin nha.";
-    }
+    $("#visitorAuthStatus").textContent =
+      error.code === "auth/email-already-in-use"
+        ? "Email này đã có tài khoản. Hãy đăng nhập nhé."
+        : "Chưa tạo được tài khoản. Kiểm tra lại thông tin nha.";
   }
 }
 
 // ==========================================
-// 8. LETTER CARD
+// 8. LETTER CARDS
 // ==========================================
 
 function makeLetterCard(data, privateMode = false) {
   const card = document.createElement("article");
+  card.className = "letter-card";
 
-  card.className = "letter-card" + (privateMode ? " open" : "");
+  const title = document.createElement("b");
+  title.textContent = `${data.nickname || "Một người bạn"} ${data.sticker || "💗"}`;
+
+  const message = document.createElement("p");
+  message.className = "letter-message";
+  message.textContent = data.message || "";
 
   if (privateMode) {
-    const title = document.createElement("b");
-    title.textContent = `${data.nickname} ${data.sticker}`;
-
-    const body = document.createElement("p");
-    body.className = "letter-message";
-    body.textContent = data.message;
-
-    card.append(title, body);
-  } else {
-    const tease = document.createElement("div");
-    tease.className = "letter-tease";
-
-    const sticker = document.createElement("div");
-    sticker.className = "letter-sticker";
-    sticker.textContent = data.sticker;
-
-    const name = document.createElement("b");
-    name.textContent = data.nickname;
-
-    const hint = document.createElement("p");
-    hint.className = "tiny";
-    hint.textContent = "Bấm để mở thiệp 💌";
-
-    tease.append(sticker, name, hint);
-
-    const body = document.createElement("div");
-    body.className = "letter-message";
-
-    const title = document.createElement("b");
-    title.textContent = `${data.nickname} ${data.sticker}`;
-
-    const message = document.createElement("p");
-    message.textContent = data.message;
-
-    const sign = document.createElement("span");
-    sign.className = "tiny";
-    sign.textContent = "A little love note for Nhiii ♡";
-
-    body.append(title, message, sign);
-    card.append(tease, body);
-
-    card.addEventListener("click", () => {
-      card.classList.toggle("open");
-    });
+    card.classList.add("open");
+    card.append(title, message);
+    return card;
   }
+
+  const tease = document.createElement("div");
+  tease.className = "letter-tease";
+
+  const sticker = document.createElement("div");
+  sticker.className = "letter-sticker";
+  sticker.textContent = data.sticker || "💌";
+
+  const name = document.createElement("b");
+  name.textContent = data.nickname || "Một người bạn";
+
+  const hint = document.createElement("p");
+  hint.className = "tiny";
+  hint.textContent = "Bấm để mở thiệp 💌";
+
+  const sign = document.createElement("span");
+  sign.className = "tiny";
+  sign.textContent = "A little love note for Nhiii ♡";
+
+  tease.append(sticker, name, hint);
+  card.append(tease, title, message, sign);
+
+  card.addEventListener("click", () => {
+    card.classList.toggle("open");
+  });
 
   return card;
 }
@@ -574,9 +592,10 @@ function makeLetterCard(data, privateMode = false) {
 // ==========================================
 
 async function loadPublicLetters() {
-  if (!initFirebase()) return;
+  if (!firebaseInitialized || !db) return;
 
   const host = $("#publicLetters");
+  const status = $("#publicStatus");
 
   try {
     const q = query(
@@ -587,12 +606,15 @@ async function loadPublicLetters() {
     );
 
     const snap = await getDocs(q);
-
-    host.innerHTML = "";
+    host.replaceChildren();
 
     if (snap.empty) {
-      host.innerHTML =
-        "<p class='tiny'>Chưa có lời chúc công khai nào. Hãy là người đầu tiên gửi thư nèee 💗</p>";
+      const empty = document.createElement("p");
+      empty.className = "tiny";
+      empty.textContent =
+        "Chưa có lời chúc công khai nào. Hãy là người đầu tiên gửi thư nèee 💗";
+      host.append(empty);
+      status.textContent = "";
       return;
     }
 
@@ -600,14 +622,12 @@ async function loadPublicLetters() {
       host.append(makeLetterCard(doc.data()));
     });
 
-    $("#publicStatus").textContent =
+    status.textContent =
       `Có ${snap.size} chiếc thư đáng yêu dành cho Nhiii 💗`;
-
   } catch (error) {
     console.error("Public letters error:", error);
-
-    $("#publicStatus").textContent =
-      "Chưa tải được lời chúc. Kiểm tra Firestore Rules nha.";
+    status.textContent =
+      "Chưa tải được lời chúc. Kiểm tra Firestore Rules hoặc chỉ mục Firestore nha.";
   }
 }
 
@@ -618,7 +638,10 @@ async function loadPublicLetters() {
 $("#letterForm").addEventListener("submit", async event => {
   event.preventDefault();
 
-  if (!initFirebase()) return;
+  if (!firebaseInitialized || !authReady) {
+    showToast("Firebase đang khởi tạo. Đợi một chút nha 💗");
+    return;
+  }
 
   if (!currentUser) {
     showToast("Bạn cần đăng nhập trước khi gửi thư nha 💌");
@@ -633,11 +656,6 @@ $("#letterForm").addEventListener("submit", async event => {
     return;
   }
 
-  if (nickname.length > 40 || message.length > 1500) {
-    showToast("Nội dung vượt quá giới hạn cho phép nha.");
-    return;
-  }
-
   const visibility = document.querySelector(
     'input[name="visibility"]:checked'
   )?.value;
@@ -647,7 +665,7 @@ $("#letterForm").addEventListener("submit", async event => {
     return;
   }
 
-  const submitButton = $("#letterForm button[type='submit']");
+  const submitButton = $("#sendLetter");
   submitButton.disabled = true;
 
   try {
@@ -661,31 +679,42 @@ $("#letterForm").addEventListener("submit", async event => {
     });
 
     $("#letterForm").reset();
-
     $("#sentMessage").hidden = false;
 
     showToast("YAYYY!! Chiếc thư đã được gửi đến Nhiii 💌");
 
     await loadPublicLetters();
 
+    if (isAdmin()) {
+      await loadPrivateLetters();
+    }
   } catch (error) {
     console.error("Send letter error:", error);
-
-    showToast(
-      "Chưa gửi được thư. Kiểm tra Firestore Rules nha 💗"
-    );
-
+    showToast("Chưa gửi được thư. Kiểm tra Firebase Rules nha 💗");
   } finally {
     submitButton.disabled = !currentUser;
   }
 });
 
 // ==========================================
-// 11. ADMIN AREA
+// 11. ADMIN
 // ==========================================
+
+function updateAdminUI() {
+  if (!authReady) return;
+
+  $("#adminLogout").hidden = !isAdmin();
+
+  if (!isAdmin()) {
+    $("#privateLetters").replaceChildren();
+  }
+}
 
 $("#adminOpen").addEventListener("click", () => {
   goTo("admin");
+  $("#adminStatus").textContent = isAdmin()
+    ? "Đã đăng nhập bằng tài khoản admin."
+    : "Vui lòng đăng nhập bằng tài khoản quản trị.";
 });
 
 $("#adminBack").addEventListener("click", () => {
@@ -697,12 +726,15 @@ $("#adminLogin").addEventListener("submit", async event => {
 
   if (!initFirebase()) {
     $("#adminStatus").textContent =
-      "Nhiii cần cấu hình Firebase trước nha 💗";
+      "Firebase chưa được cấu hình nha 💗";
     return;
   }
 
   const email = $("#adminEmail").value.trim();
   const password = $("#adminPassword").value;
+  const button = $("#adminSignIn");
+
+  button.disabled = true;
 
   try {
     const credential = await signInWithEmailAndPassword(
@@ -713,10 +745,8 @@ $("#adminLogin").addEventListener("submit", async event => {
 
     if (credential.user.uid !== ADMIN_UID) {
       await signOut(auth);
-
       $("#adminStatus").textContent =
         "Tài khoản này chưa được cấp quyền quản trị.";
-
       return;
     }
 
@@ -724,19 +754,17 @@ $("#adminLogin").addEventListener("submit", async event => {
       "Đăng nhập thành công! Đang tải thư riêng tư...";
 
     await loadPrivateLetters();
-
   } catch (error) {
     console.error("Admin login error:", error);
-
     $("#adminStatus").textContent =
       "Đăng nhập chưa thành công. Kiểm tra email và mật khẩu nha.";
+  } finally {
+    button.disabled = false;
   }
 });
 
 async function loadPrivateLetters() {
-  if (!auth?.currentUser) return;
-
-  if (auth.currentUser.uid !== ADMIN_UID) return;
+  if (!isAdmin() || !db) return;
 
   try {
     const q = query(
@@ -748,12 +776,13 @@ async function loadPrivateLetters() {
 
     const snap = await getDocs(q);
     const host = $("#privateLetters");
-
-    host.innerHTML = "";
+    host.replaceChildren();
 
     if (snap.empty) {
-      host.innerHTML =
-        "<p class='tiny'>Chưa có thư riêng tư nào nè.</p>";
+      const empty = document.createElement("p");
+      empty.className = "tiny";
+      empty.textContent = "Chưa có thư riêng tư nào nè.";
+      host.append(empty);
     }
 
     snap.forEach(doc => {
@@ -762,14 +791,11 @@ async function loadPrivateLetters() {
 
     $("#adminStatus").textContent =
       `Đã tải ${snap.size} thư riêng tư.`;
-
     $("#adminLogout").hidden = false;
-
   } catch (error) {
     console.error("Private letters error:", error);
-
     $("#adminStatus").textContent =
-      "Không thể đọc thư riêng tư. Kiểm tra UID và Firestore Rules nha.";
+      "Không thể đọc thư riêng tư. Kiểm tra UID, Rules hoặc chỉ mục Firestore nha.";
   }
 }
 
@@ -778,15 +804,12 @@ $("#adminLogout").addEventListener("click", async () => {
 
   try {
     await signOut(auth);
-
-    $("#privateLetters").innerHTML = "";
+    $("#privateLetters").replaceChildren();
     $("#adminStatus").textContent = "Đã đăng xuất.";
-    $("#adminLogout").hidden = true;
-
     showToast("Đã đăng xuất admin 💗");
-
   } catch (error) {
     console.error(error);
+    showToast("Chưa thể đăng xuất.");
   }
 });
 
@@ -832,7 +855,6 @@ $("#musicToggle").addEventListener("click", async () => {
       new (window.AudioContext || window.webkitAudioContext)();
 
     await audioCtx.resume();
-
     musicOn = true;
 
     $("#musicToggle").textContent = "♫ PAUSE MUSIC";
@@ -843,10 +865,8 @@ $("#musicToggle").addEventListener("click", async () => {
     musicTimer = setInterval(() => {
       playNote(notes[noteIndex++ % notes.length]);
     }, 480);
-
   } else {
     musicOn = false;
-
     clearInterval(musicTimer);
 
     $("#musicToggle").textContent = "♫ PLAY MUSIC";
@@ -855,14 +875,8 @@ $("#musicToggle").addEventListener("click", async () => {
 });
 
 // ==========================================
-// 13. START WEBSITE
+// 13. START
 // ==========================================
 
 createVisitorAuthUI();
-
 initFirebase();
-
-renderQuestion();
-
-// Public letters are readable without signing in.
-loadPublicLetters();
